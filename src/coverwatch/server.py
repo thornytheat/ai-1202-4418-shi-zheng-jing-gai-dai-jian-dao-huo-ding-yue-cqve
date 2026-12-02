@@ -12,6 +12,26 @@ ROOT_ROUTE = '/api/restock'
 MAX_BODY = 1_000_000
 LOG = logging.getLogger(__name__)
 
+STATS_QUERY_FIELDS = ('campaign', 'group', 'version', 'variant')
+STATS_WINDOW_FIELDS = ('since', 'until')
+
+
+def stats_filters(parsed):
+    query = parse_qs(parsed.query, max_num_fields=8, keep_blank_values=True)
+    filters = {}
+    for name in STATS_QUERY_FIELDS:
+        values = query.get(name, ())
+        if len(values) == 1 and values[0]:
+            filters[name] = values[0]
+    for name in STATS_WINDOW_FIELDS:
+        values = query.get(name, ())
+        if len(values) == 1 and values[0]:
+            try:
+                filters[name] = int(values[0])
+            except ValueError:
+                raise Problem('invalid_stats_window', f'{name} must be a Unix epoch integer', 400)
+    return filters
+
 
 class Service(ThreadingHTTPServer):
     daemon_threads = True
@@ -43,7 +63,8 @@ class Service(ThreadingHTTPServer):
 
     def routes(self):
         base = ['GET /healthz', 'GET /routes', f'POST {ROOT_ROUTE}', f'GET {ROOT_ROUTE}/receipt?request_id=…',
-                f'POST {ROOT_ROUTE}/feedback', 'GET /api/admin/editions']
+                f'POST {ROOT_ROUTE}/feedback', 'GET /api/admin/editions',
+                'GET /api/admin/experiment/stats', 'GET /api/restock/experiment-stats']
         return base + [f'POST /api/admin/{name}' for name in self.desk.commands]
 
 
@@ -93,6 +114,14 @@ class JSONHandler(BaseHTTPRequestHandler):
             match self.command, action:
                 case 'GET','editions':
                     return registry.editions()
+                case 'GET', name if name in ('experiment/stats', 'experiments/stats',
+                                             'experiment/statistics', 'experiment/metrics',
+                                             'experiment/report', 'experiment-statistics',
+                                             'experiment-stats', 'experiments/statistics',
+                                             'experiments/metrics'):
+                    return registry.experiment_stats(**stats_filters(parsed))
+                case 'GET', name if name in ('experiment', 'experiments'):
+                    return registry.experiment_program()
                 case 'POST', name if name in registry.commands:
                     return registry.manage(name,self.payload())
         endpoint, _, section = route[1:].partition('/')
@@ -114,6 +143,12 @@ class JSONHandler(BaseHTTPRequestHandler):
                     if len(ids) != 1:
                         raise Problem('invalid_request_id','receipt id required',400)
                     return registry.receipt(principal,ids[0])
+                case 'GET','experiment-stats':
+                    return registry.experiment_stats(**stats_filters(parsed))
+        if endpoint == 'api' and prefix in ('experiment', 'experiments') and self.command == 'GET' \
+                and resource in ('stats', 'statistics', 'metrics', ''):
+            self.server.principal(auth)
+            return registry.experiment_stats(**stats_filters(parsed))
         raise Problem('route_missing','follow GET /routes',404)
 
     def respond(self):

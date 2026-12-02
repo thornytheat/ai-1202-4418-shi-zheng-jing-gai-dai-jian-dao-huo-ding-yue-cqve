@@ -37,8 +37,16 @@ def parser():
     feedback = commands.add_parser('feedback', help='record an action about a presented result')
     feedback.add_argument('input', type=Path)
     feedback.add_argument('--actor', default='reader')
+    stats = commands.add_parser('experiment-stats', help='group/version notice and sign-off counts')
+    stats.add_argument('--campaign')
+    stats.add_argument('--group')
+    stats.add_argument('--version')
+    stats.add_argument('--variant')
+    stats.add_argument('--since', type=int)
+    stats.add_argument('--until', type=int)
     upload = commands.add_parser('load', help='apply a versioned operational document')
-    upload.add_argument('operation', choices=('stage', 'publish', 'restore', 'lexicon', 'restrictions', 'observations'))
+    upload.add_argument('operation', choices=('stage', 'publish', 'restore', 'lexicon', 'restrictions',
+                                              'observations', 'experiment'))
     upload.add_argument('input', type=Path)
     return root
 
@@ -81,6 +89,9 @@ def command(args):
         return board.editions()
     if selected == 'receipt':
         return board.receipt(args.actor,args.request_id)
+    if selected == 'experiment-stats':
+        return board.experiment_stats(campaign=args.campaign, group=args.group, version=args.version,
+                                      variant=args.variant, since=args.since, until=args.until)
     if selected in ('load','feedback') or getattr(args,'input',None):
         raw = document(args.input)
         if selected == 'load':

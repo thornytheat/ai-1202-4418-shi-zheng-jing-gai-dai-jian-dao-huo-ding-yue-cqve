@@ -70,5 +70,9 @@ class ReceivedNoticesReceipts:
         routing = answer['details'].get('routing', {})
         stockbook_transaction.save_action(stockkeeper, action.action_id, action.request_id, frame_width_target, action.kind, time,
                        {'signature': signature, 'subject': answer['subject'], 'note': action.note,
-                        'variant': routing.get('variant'), 'experiment': routing.get('name')})
+                        'variant': routing.get('variant'), 'experiment': routing.get('name'),
+                        'campaign': routing.get('campaign') or routing.get('name'),
+                        'group': routing.get('group') or routing.get('cohort'),
+                        'version': routing.get('version') or routing.get('rule_version'),
+                        'strategy': routing.get('strategy')})
         return {'action_id': action.action_id, 'recorded_at': time, 'duplicate': False}

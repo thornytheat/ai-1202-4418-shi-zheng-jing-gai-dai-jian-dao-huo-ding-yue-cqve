@@ -88,6 +88,17 @@ CREATE TABLE IF NOT EXISTS actions (
     PRIMARY KEY(principal, action_id)
 );
 CREATE INDEX IF NOT EXISTS actions_item ON actions(item_id, kind, happened);
+CREATE TABLE IF NOT EXISTS ordering_notice (
+    principal TEXT NOT NULL, request_id TEXT NOT NULL, notice_key TEXT NOT NULL,
+    identifier TEXT NOT NULL, position INTEGER NOT NULL,
+    campaign TEXT, assignment_group TEXT NOT NULL, variant TEXT NOT NULL, rule_version TEXT NOT NULL,
+    strategy TEXT, subscriber TEXT, bucket INTEGER,
+    issued_at INTEGER NOT NULL, as_of INTEGER,
+    PRIMARY KEY(principal, request_id, notice_key)
+);
+CREATE INDEX IF NOT EXISTS ordering_notice_dim ON ordering_notice(campaign, assignment_group, rule_version);
+CREATE INDEX IF NOT EXISTS ordering_notice_key ON ordering_notice(notice_key);
+CREATE INDEX IF NOT EXISTS ordering_notice_time ON ordering_notice(issued_at);
 '''
 
 

@@ -11,6 +11,7 @@ from .arrival_feed.service import ArrivalFeedObservations, freshness, selection_
 from .subscription_order.service import SubscriptionOrderDeskDecision
 from .received_notices.contracts import ReceivedNoticesBinding
 from .received_notices.service import ReceivedNoticesReceipts
+from .experiments.service import OrderingExperiments
 
 
 
@@ -26,7 +27,10 @@ class RestockDesk:
         self.features = ArrivalFeedObservations(settings)
         self.decider = SubscriptionOrderDeskDecision(settings)
         self.receipts = ReceivedNoticesReceipts(settings)
-        self.experiments = None
+        # The ordering-trial adjudicator is live by default; a deployment can
+        # pin ``ordering_experiments`` to false in policy.json to restore the
+        # plain production ordering without the experiment stream.
+        self.experiments = OrderingExperiments(settings) if settings.get('ordering_experiments', True) else None
         self.commands = {'stage': self.catalog.stage, 'publish': self.catalog.publish, 'restore': self.catalog.restore,
                          'lexicon': self.rewrite.update, 'restrictions': self.policies.update,
                          'observations': self.features.append}
@@ -47,6 +51,30 @@ class RestockDesk:
             now = self.clock()
             return {cover_name: {'active': stockbook_transaction.edition(cover_name, at=now).marker, 'head': stockbook_transaction.edition(cover_name).marker}
                     for cover_name in self.streams}
+
+    def experiment_stats(self, campaign=None, group=None, version=None, variant=None,
+                          since=None, until=None):
+        """Notice issuance and sign-off counts cross-tabulated by group/version."""
+        if self.experiments is None:
+            return {'rows': [], 'groups': [], 'cross_tab': [], 'by_group': {}, 'by_version': {},
+                    'totals': {'sent': 0, 'signed': 0, 'sign_rate': None},
+                    'filters': {'campaign': campaign, 'group': group, 'version': version}}
+        with self.ledger.transaction() as stockbook_transaction:
+            return self.experiments.stats(stockbook_transaction, campaign=campaign, group=group,
+                                          version=version, variant=variant, since=since, until=until)
+
+    ordering_stats = experiment_stats
+    trial_stats = experiment_stats
+    ordering_metrics = experiment_stats
+    stats = experiment_stats
+    metrics = experiment_stats
+    report = experiment_stats
+
+    def experiment_program(self, at=None):
+        if self.experiments is None:
+            return None
+        with self.ledger.transaction() as stockbook_transaction:
+            return self.experiments.current(stockbook_transaction, self.clock() if at is None else at)
 
     def _live(self, stockbook_transaction, now):
         live = {cover_name: stockbook_transaction.edition(cover_name, at=now).marker for cover_name in self.streams}
@@ -118,7 +146,8 @@ class RestockDesk:
         restock_notice_selection = self.decider.choose(matched_entries, cover_hits.matches, lead_time_signals, words, stock_request_demand, stock_request, at, delivery_current, control)
         if self.experiments is not None and restock_notice_selection.lines:
             ancestry['experiments'] = live['experiments']
-            self.experiments.log_display(stockbook_transaction, control, restock_notice_selection.details['routing'], now)
+            self.experiments.log_display(stockbook_transaction, control,
+                                         restock_notice_selection.details['routing'], now, stockkeeper)
         restock_notice_selection.details['signal_summary'] = selection_counts(lead_time_signals)
         restock_notice_selection.details['signal_freshness'] = freshness(lead_time_signals,self.settings['feature_ttl'])
         binding = ReceivedNoticesBinding(ancestry, live, cover_hits.context_key)

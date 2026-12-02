@@ -27,6 +27,28 @@ python3 -m coverwatch serve --seed
 
 `--input` 可以读取由 `working_register.json` 的 `query` 对象另存的请求。`load` 接收登记、签发、恢复、词典、限制和观测 JSON。
 
+## 排序试行对比
+
+现行排序与试行排序的签收表现按“组 × 规则版本”对比。先发布试行配置（字段字典见 [docs/SPEC.md](docs/SPEC.md#排序试行与签收对比m8)，示例见 `sample_data/ordering_trial.json`）：
+
+```sh
+python3 -m coverwatch seed
+python3 -m coverwatch load experiment sample_data/ordering_trial.json
+python3 -m coverwatch experiment-stats
+```
+
+HTTP 方式（变更接口需要 `SEARCH_OPERATOR_KEY`）：
+
+```sh
+curl -fsS -X POST http://127.0.0.1:18217/api/admin/experiment \
+  -H 'Authorization: Bearer $SEARCH_OPERATOR_KEY' -H 'Content-Type: application/json' \
+  --data @sample_data/ordering_trial.json
+curl -fsS 'http://127.0.0.1:18217/api/admin/experiment/stats?version=trial-v1' \
+  -H 'Authorization: Bearer $SEARCH_OPERATOR_KEY'
+```
+
+要点：检索结果的 `details.routing` 记录该通知发出时的 `group/version/strategy`；换版后迟到的 `acknowledge` 签收仍归入发出时版本，同一通知的签收重试不重复计数；发布 `state:"stopped"` 的新版后，新到货通知立即回到现行排序；试行规则改版后新臂在生效时刻即获得分流样本，旧通知仍可回读和签收。
+
 ## Compose
 
 ```sh

@@ -21,3 +21,22 @@
 ## 签发与反馈
 
 `arrival_notices` 是最终列表，`selection` 是给片区道路管养仓管员的业务摘要。`rejected` 给出过滤原因汇总，未授权条目不参与候选统计。`binding` 记录目录、词典、限制和观测版本。上游换版后旧回执返回 `edition_changed`，客户端以新请求编号重新查询。反馈字段为 `request_id, action_id, kind, item_id, note`，同一 `action_id` 可安全重试。
+
+## 排序试行与签收对比（M8）
+
+排序规则分 `current`（现行：到货小时升序，再比库存与供应商等级）与 `trial`（试行，策略可为 `diversified` 按 `district/category/source/partner` 分组均衡、`quality` 供应商等级优先、`relevance` 融合相关分优先）。试行配置是 `experiments` 流的版本化文档，经 `POST /api/admin/experiment`（需 `SEARCH_OPERATOR_KEY`）或 `python3 -m coverwatch load experiment <file>` 全量替换发布，带 `expected_generation` 乐观世代与 `effective_at`；`GET /api/admin/editions` 可查 `experiments` 标记。
+
+文档顶层字段：`campaign`（试验名，缺省 `ordering-trial`）、`state`（`running`/`stopped`，亦接受 `paused`、`enabled:false` 等等价写法）、`salt`、`modulus`（哈希桶数，默认 100）、`groups`（或 `arms`/`rules`）。每个组（臂）给出 `group`、`variant`（`current`/`trial`）、`version`（规则版本号，如 `trial-v1`）、`strategy`、`weight`（相对流量权重）、`opens`/`closes`（半开区间 `[opens, closes)`，缺省继承 `effective_at` 且不关闭）、可选 `per_group`、`attribute`、`target_districts`/`target_categories`。服务按 `sha256(salt + principal:subject) % modulus` 稳定分桶，在当时开放且命中筛选的臂之间按权重切分；同一订阅在同一版本下裁定结果恒定。查询可带字符串字段 `experiment` 显式指定组名/版本作为试运行提示；命名与 `campaign` 相同时仍走哈希裁定。
+
+每次检索在 `details.routing` 写入发出时刻的不可变快照（`name/campaign/group/variant/version/strategy/bucket/notices`，其中 `notices` 逐行给出 `identifier` 与去重键 `identifier@stocked_since`），并在 `ordering_notice` 表逐行登记发出量。`binding.query_editions.experiments` 记录裁定所用试行版世代；`experiments` 属于路由快照而非候选证据，不参与回执 `edition_changed` 过期判定——试行规则换版或停止后，持有旧通知的仓管仍可回读并签收旧回执。反馈（`acknowledge`）把当时回执的 `campaign/group/version/strategy` 复制到 `actions.extra`；迟到签收因此仍计入通知发出时的规则版本。同一 `action_id` 重试幂等；同一通知键以新 `action_id` 重复签收时，统计按 `COUNT(DISTINCT item_id)` 去重。
+
+`state:"stopped"` 的新版文档生效后，新检索一律回到 `current` 排序；旧版试行文档仍保留在 append-only 世代中，历史时刻的检索与统计不变。试行规则中途改发新版本（新 `version`/策略与 `expected_generation+1`）后，生效时刻之后的新通知立即按新臂分流，无需爬坡，从而尽快积累可比较样本。
+
+统计查询返回按 `(campaign, group, version)` 的交叉表行（同时提供 `rows`/`groups`/`cross_tab`、`by_group`、`by_version`、`totals`），每行含 `sent`（通知发出行数）、`distinct_notices`、`signed`（去重通知键签收量）与 `sign_rate`。入口：
+
+- `GET /api/admin/experiment/stats`（操作员密钥；别名 `/api/admin/experiments/stats`、`/api/admin/experiment/statistics`），支持 `campaign/group/version/variant/since/until` 查询参数；
+- `GET /api/restock/experiment-stats` 与 `GET /api/experiment/stats`（读者身份，匿名按 `reader`）；
+- Python：`RestockDesk.experiment_stats(...)`（别名 `stats/ordering_stats/trial_stats/metrics/report`）或 `OrderingExperiments.stats(journal, ...)`；
+- CLI：`python3 -m coverwatch --db <db> experiment-stats [--campaign …] [--group …] [--version …]`。
+
+示例文档见 `sample_data/ordering_trial.json`。

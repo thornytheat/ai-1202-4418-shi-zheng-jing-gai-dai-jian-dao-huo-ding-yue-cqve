@@ -27,8 +27,16 @@ class ReceivedNoticesBinding:
     live_versions: dict
     retrieval_key: str
 
+    # The ordering-trial edition records which sorting rule governed a notice;
+    # it is a decision-time routing snapshot, not candidate evidence.  A trial
+    # rule change or stop must not block warehouse staff from reading or
+    # signing notices already issued under an older rule (late sign-offs are
+    # attributed through the routing snapshot copied onto the action).
+    ROUTING_SECTIONS = frozenset({'experiments'})
+
     def outdated(self, lead_time_observed):
-        return sorted(section for section, expected in self.live_versions.items() if lead_time_observed.get(section) != expected)
+        return sorted(section for section, expected in self.live_versions.items()
+                      if section not in self.ROUTING_SECTIONS and lead_time_observed.get(section) != expected)
 
     def describe(self):
         return {'query_editions': self.decision_versions, 'live_editions': self.live_versions,

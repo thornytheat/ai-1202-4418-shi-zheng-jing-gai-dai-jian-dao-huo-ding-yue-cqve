@@ -28,7 +28,7 @@ def stage_initial(desk, stockbook_data):
         desk.rewrite.update(stockbook_transaction, stockbook_data['lexicon'])
         desk.policies.update(stockbook_transaction, stockbook_data['policy'])
         desk.features.append(stockbook_transaction, stockbook_data['observations'])
-        if desk.experiments is not None:
+        if desk.experiments is not None and stockbook_data.get('experiment') is not None:
             desk.experiments.update(stockbook_transaction, stockbook_data['experiment'])
     return True
 

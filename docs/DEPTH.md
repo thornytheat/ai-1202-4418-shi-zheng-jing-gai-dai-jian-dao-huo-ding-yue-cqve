@@ -13,6 +13,7 @@
 | M5 特征兼容 | 按采样和到达双时点读取到货小时，并提供明确的目录兜底。 | observations | `src/coverwatch/arrival_feed/contracts.py` `src/coverwatch/arrival_feed/history.py` `src/coverwatch/arrival_feed/service.py` | `tests/test_arrival_feed.py` |
 | M6 业务裁决 | 按照目录、匹配证据和实测信号编排受已签收通知去重的到货提示。 | restock | `src/coverwatch/subscription_order/contracts.py` `src/coverwatch/subscription_order/selection.py` `src/coverwatch/subscription_order/service.py` | `tests/test_subscription_order.py` |
 | M7 签发和回读 | 生成受已签收通知去重的到货提示的可追溯摘要，根据实时生效版本校验反馈与回读。 | receipt、feedback | `src/coverwatch/received_notices/contracts.py` `src/coverwatch/received_notices/audit.py` `src/coverwatch/received_notices/service.py` | `tests/test_received_notices.py` |
+| M8 排序试行对比 | 裁定订阅在何时切到哪一版排序，快照通知所用规则，按组/版本统计发出与签收。 | experiment、experiment-stats | `src/coverwatch/experiments/contracts.py` `src/coverwatch/experiments/service.py` `src/coverwatch/subscription_order/selection.py` | `tests/test_ordering_experiments.py` |
 
 ## 边界与回归验证
 
@@ -28,5 +29,8 @@
 | TRAP-50 | 两个通道原始分数尺度不同 | 原始分值较大的路线盖过其他候选 | 按名次融合并用固定输入对账 | `src/coverwatch/replacement_search/matching.py` | `tests/test_replacement_search.py::TestRecall::test_reciprocal_rank_resists_raw_score_scale` |
 | TRAP-53 | 无关的长查询和当前请求混跑 | 跨请求状态影响当前分数 | 每个查询用自己的词集合与上下文 | `src/coverwatch/replacement_search/service.py` | `tests/test_replacement_search.py::TestRecall::test_prior_query_does_not_change_scores_for_current_request` |
 | TRAP-54 | 更新词典、目录或权限后继续使用旧回执 | 新版本仍返回旧候选或旧证据 | 为索引键和回执绑定上游版本 | `src/coverwatch/received_notices/audit.py` | `tests/test_received_notices.py::TestReceipt::test_stale_receipt_rejected_even_on_repeat` |
+| TRAP-55 | 试行换版后迟到的签收才到达 | 按签收时刻的新规则重新归因，或旧回执被 `edition_changed` 拦下 | 通知发出时把 `group/version` 快照进回执与签收动作；`experiments` 路由版本不参与回执过期判定 | `src/coverwatch/experiments/service.py` `src/coverwatch/received_notices/contracts.py` | `tests/test_ordering_experiments.py::TestSignoffAttributionAndStats::test_late_signoff_after_rule_change_keeps_send_time_version_and_dedupes` |
+| TRAP-56 | 同一通知的签收重试（同 action 或换 action） | 重试产生多条签收计数 | action 主键幂等 + 统计按 `DISTINCT item_id` 去重 | `src/coverwatch/experiments/service.py` | `tests/test_ordering_experiments.py::TestSignoffAttributionAndStats::test_late_signoff_after_rule_change_keeps_send_time_version_and_dedupes` |
+| TRAP-57 | 试行停止或臂窗口相邻边界 | 停止后新通知仍走试行；边界时刻重复放行旧臂 | `stopped` 版本使裁定回落现行；臂窗口按半开 `[opens, closes)` 切分 | `src/coverwatch/experiments/contracts.py` | `tests/test_ordering_experiments.py::TestAdjudication::test_stopping_trial_returns_new_notices_to_current` `tests/test_ordering_experiments.py::TestAdjudication::test_arm_windows_are_half_open_at_switch_boundary` |
 
 版本、金额和数量均以响应中的来源数据复核。单候选倒排分数与解析式对账，放大一路分数后名次融合结果须保持稳定。

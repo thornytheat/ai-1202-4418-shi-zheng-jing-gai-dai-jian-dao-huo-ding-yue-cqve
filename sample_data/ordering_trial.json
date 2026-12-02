@@ -1,0 +1,30 @@
+{
+  "expected_generation": 0,
+  "effective_at": 1780001000,
+  "campaign": "cover-ordering-trial",
+  "state": "running",
+  "salt": "cover-ordering-trial-2026",
+  "modulus": 100,
+  "groups": [
+    {
+      "group": "control",
+      "variant": "current",
+      "version": "current",
+      "strategy": "current",
+      "weight": 50,
+      "opens": 1780001000,
+      "closes": null
+    },
+    {
+      "group": "trial-diversified",
+      "variant": "trial",
+      "version": "trial-v1",
+      "strategy": "diversified",
+      "attribute": "stock_district",
+      "per_group": 1,
+      "weight": 50,
+      "opens": 1780001000,
+      "closes": null
+    }
+  ]
+}
